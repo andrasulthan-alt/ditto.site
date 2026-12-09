@@ -1,7 +1,7 @@
 import { serve } from "@hono/node-server";
 import { runCloneJob } from "@cloner/core";
 import { createDb, createBoss, repo, type Db } from "@cloner/db";
-import { artifactStoreFromEnv } from "@cloner/storage";
+import { artifactStoreFromEnv, assertStorageReady } from "@cloner/storage";
 import { createApp } from "./app.js";
 import { InMemoryStore } from "./store.js";
 import { InMemoryBackend } from "./backends/inMemory.js";
@@ -35,6 +35,7 @@ async function main(): Promise<void> {
     db = h.db;
     const boss = await createBoss(env.databaseUrl);
     const store = artifactStoreFromEnv();
+    await assertStorageReady(store, "api");
     backend = new DbBackend({ db, boss, store });
     console.log(JSON.stringify({ event: "api_mode", mode: "db+queue" }));
   } else {
