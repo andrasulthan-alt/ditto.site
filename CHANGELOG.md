@@ -10,6 +10,8 @@ so minor/patch semantics are not yet guaranteed.
 
 - `--mhtml=<file>`: clone a page saved from the browser as `.mhtml`, replayed
   offline from the archive (#49). Single page only; saved iframes not yet supported.
+- Hover effects (`whileHover`) are captured on any element, and a video poster can
+  become an inline player (upstream PR #60).
 
 ### Fixed
 
@@ -19,6 +21,15 @@ so minor/patch semantics are not yet guaranteed.
 - Absolute-positioned single-line labels no longer wrap after width rounding (#30).
 - The worker no longer retries capture failures that would fail again
   (collectPage timeout, bot wall, robots opt-out) (#22).
+- API and worker refuse to start when the S3/R2 bucket doesn't exist, instead of
+  failing every job after the site was generated. `NoSuchBucket` is not retried (#80).
+- Swiper loop carousels and Elementor carousel controls are recognized; `--out` no
+  longer collides when subdomains collapse to the same folder name (upstream PR #54).
+- Media fidelity: responsive background swaps, cover-style background video, and
+  `&nbsp;` min-content widths (upstream PR #61).
+- Videos muted via the DOM property (React, Vue) now autoplay in the clone (upstream PR #64).
+- Positioned text is measured during capture so its width isn't baked and rounded
+  (upstream PR #75; complements #30).
 - A signup verification link can be used again for 15 minutes
   (`SIGNUP_TOKEN_REUSE_GRACE_MINUTES`); the previous key is revoked. Needs
   migration 0003 (#37).
@@ -27,6 +38,10 @@ so minor/patch semantics are not yet guaranteed.
 
 - `npm run test:coverage` enforces per-workspace coverage floors; CI runs it instead
   of `npm test` (#42).
+- CI runs on `ubuntu-24.04`; `ubuntu-latest` (26.04) can't install the locked
+  Playwright browsers (upstream PR #79).
+- Runtime dependencies and the Chromium image refreshed, `cross-spawn` pinned to a
+  patched release, and npm removed from the runtime images (upstream PR #77).
 
 ### Changed — Local CLI success output and orientation
 
