@@ -24,6 +24,10 @@ describe("worker retry policy", () => {
     assert.equal(terminalReason(new Error("requested entry capture is unavailable for job job_1")), "entry_capture_unavailable");
   });
 
+  it("treats a missing storage bucket as terminal (#80)", () => {
+    assert.equal(terminalReason(new Error("NoSuchBucket: The specified bucket does not exist")), "storage_bucket_missing");
+  });
+
   it("keeps transient infrastructure failures retryable", () => {
     for (const msg of [
       "browserType.launch: spawn EAGAIN",
