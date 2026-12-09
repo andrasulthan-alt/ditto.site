@@ -57,6 +57,10 @@ S3_ACCESS_KEY_ID=…
 S3_SECRET_ACCESS_KEY=…
 ```
 
+Both services check the bucket at startup and exit with `storage_not_ready` if it
+doesn't exist. If the credentials can't call HeadBucket (some scoped R2 tokens),
+they log `storage_check_warning` and start anyway.
+
 API-only:
 
 ```
