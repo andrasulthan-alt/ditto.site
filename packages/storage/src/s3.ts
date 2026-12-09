@@ -5,9 +5,10 @@ import {
   DeleteObjectCommand,
   DeleteObjectsCommand,
   ListObjectsV2Command,
+  HeadBucketCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { BlobClient } from "./blob.js";
+import { StorageNotReadyError, type BlobClient, type StorageCheck } from "./blob.js";
 
 export type S3Config = {
   bucket: string;
@@ -23,9 +24,10 @@ export type S3Config = {
 
 /** BlobClient backed by S3 / R2 / MinIO. */
 export class S3BlobClient implements BlobClient {
-  private client: S3Client;
-  constructor(private cfg: S3Config) {
-    this.client = new S3Client({
+  private client: Pick<S3Client, "send">;
+  /** `client` is for tests; production builds one from `cfg`. */
+  constructor(private cfg: S3Config, client?: Pick<S3Client, "send">) {
+    this.client = client ?? new S3Client({
       region: cfg.region ?? "auto",
       endpoint: cfg.endpoint,
       forcePathStyle: cfg.forcePathStyle ?? !!cfg.endpoint,
@@ -60,11 +62,33 @@ export class S3BlobClient implements BlobClient {
       ResponseContentDisposition: opts?.downloadName ? `attachment; filename="${opts.downloadName}"` : undefined,
       ResponseContentType: opts?.contentType,
     });
-    return getSignedUrl(this.client, cmd, { expiresIn: opts?.expiresSeconds ?? this.cfg.presignExpiresSeconds ?? 3600 });
+    return getSignedUrl(this.client as S3Client, cmd, { expiresIn: opts?.expiresSeconds ?? this.cfg.presignExpiresSeconds ?? 3600 });
   }
 
   async delete(key: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.cfg.bucket, Key: key }));
+  }
+
+  /** Issue #80: a job used to run the whole capture and only then fail on upload with
+   *  `NoSuchBucket`, losing the generated site. HeadBucket at startup catches that first.
+   *  Only a missing bucket is fatal: some scoped tokens (e.g. R2 object read/write) may not
+   *  be allowed to call HeadBucket even though uploads work, so a 403 is a warning. */
+  async checkReady(): Promise<StorageCheck> {
+    const where = this.cfg.endpoint ? ` at ${this.cfg.endpoint}` : "";
+    try {
+      await this.client.send(new HeadBucketCommand({ Bucket: this.cfg.bucket }));
+      return { ok: true };
+    } catch (e) {
+      const err = e as { name?: string; $metadata?: { httpStatusCode?: number } };
+      const status = err.$metadata?.httpStatusCode;
+      if (err.name === "NoSuchBucket" || err.name === "NotFound" || status === 404) {
+        throw new StorageNotReadyError(`storage bucket "${this.cfg.bucket}"${where} does not exist (NoSuchBucket); check S3_BUCKET and S3_ENDPOINT`);
+      }
+      if (status === 403 || err.name === "Forbidden" || err.name === "AccessDenied") {
+        return { ok: false, warning: `could not verify storage bucket "${this.cfg.bucket}"${where}: HeadBucket was denied (403); uploads may still work with object-scoped credentials` };
+      }
+      throw e;
+    }
   }
 
   async deletePrefix(prefix: string): Promise<void> {

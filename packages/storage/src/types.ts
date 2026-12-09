@@ -1,4 +1,5 @@
 import type { FileMap } from "@cloner/core";
+import type { StorageCheck } from "./blob.js";
 
 /** A file as persisted: text inline (goes into the DB manifest), binaries by
  *  reference to a storage key (local relative path or S3 key). */
@@ -48,4 +49,6 @@ export interface ArtifactStore {
   ): Promise<string>;
   /** Delete all artifacts for a job. */
   remove(jobId: string): Promise<void>;
+  /** Startup check (issue #80). Throws StorageNotReadyError when storage can't be used. */
+  checkReady?(): Promise<StorageCheck>;
 }

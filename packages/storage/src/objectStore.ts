@@ -1,7 +1,7 @@
 import { extname } from "node:path";
 import type { FileMap } from "@cloner/core";
 import type { ArtifactStore, StoredFile, StoredManifest } from "./types.js";
-import type { BlobClient } from "./blob.js";
+import type { BlobClient, StorageCheck } from "./blob.js";
 import { packEntryCapture, unpackEntryCapture } from "./entryCapture.js";
 
 const CT: Record<string, string> = {
@@ -34,6 +34,10 @@ export class ObjectArtifactStore implements ArtifactStore {
     private blob: BlobClient,
     private opts?: { presignExpiresSeconds?: number },
   ) {}
+
+  async checkReady(): Promise<StorageCheck> {
+    return this.blob.checkReady ? this.blob.checkReady() : { ok: true };
+  }
 
   private key(jobId: string, path: string): string {
     return `clones/${jobId}/${path}`;

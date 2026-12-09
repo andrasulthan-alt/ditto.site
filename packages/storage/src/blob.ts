@@ -8,6 +8,20 @@ export interface BlobClient {
   delete(key: string): Promise<void>;
   /** Delete everything under a prefix (best effort). */
   deletePrefix(prefix: string): Promise<void>;
+  /** Startup check: throws StorageNotReadyError if the backend can't be used at all
+   *  (e.g. the bucket doesn't exist). Optional; in-memory clients skip it. */
+  checkReady?(): Promise<StorageCheck>;
+}
+
+/** Result of a storage startup check that didn't fail outright. */
+export type StorageCheck = { ok: true } | { ok: false; warning: string };
+
+/** Storage is misconfigured in a way no retry can fix (issue #80). */
+export class StorageNotReadyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StorageNotReadyError";
+  }
 }
 
 /** In-memory BlobClient for tests. presign() returns a fake URL (no real fetch). */
