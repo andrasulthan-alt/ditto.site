@@ -27,6 +27,8 @@ const TERMINAL_SIGNATURES: ReadonlyArray<{ reason: string; re: RegExp }> = [
   { reason: "blocked_access", re: /target site is blocking automated access/ },
   // compiler/src/crawl/robotsGuard.ts — the site opts out of automated access.
   { reason: "robots_disallow", re: /robots\.txt at \S+ disallows crawling/ },
+  // S3/R2 — the artifact bucket doesn't exist (issue #80); no retry can create it.
+  { reason: "storage_bucket_missing", re: /\bNoSuchBucket\b/ },
   // packages/worker/src/processJob.ts — the referenced prior capture does not exist.
   { reason: "entry_capture_unavailable", re: /requested entry capture is unavailable for job/ },
 ];

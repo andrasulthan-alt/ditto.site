@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { runCloneJob } from "@cloner/core";
 import { createDb, createBoss, workClone } from "@cloner/db";
-import { artifactStoreFromEnv } from "@cloner/storage";
+import { artifactStoreFromEnv, assertStorageReady } from "@cloner/storage";
 import { processCloneJob } from "./processJob.js";
 import { makeHarnessProvider } from "./harness.js";
 import { loadWorkerEnv } from "./env.js";
@@ -12,6 +12,7 @@ async function main(): Promise<void> {
   const { db } = createDb(env.databaseUrl);
   const boss = await createBoss(env.databaseUrl);
   const store = artifactStoreFromEnv();
+  await assertStorageReady(store, "worker");
 
   const deps = {
     db,
