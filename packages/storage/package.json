@@ -20,7 +20,7 @@
   },
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts",
-    "test:coverage": "node --import tsx --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=87 --test-coverage-branches=78 --test-coverage-functions=92 test/*.test.ts",
+    "test:coverage": "node --import tsx --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-lines=92 --test-coverage-branches=79 --test-coverage-functions=94 test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -29,7 +29,7 @@
     "@aws-sdk/s3-request-presigner": "^3.726.0"
   },
   "devDependencies": {
-    "tsx": "4.22.4",
+    "tsx": "4.23.15",
     "typescript": "5.7.3",
     "@types/node": "22.10.5"
   }
