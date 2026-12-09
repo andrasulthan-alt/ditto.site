@@ -1375,8 +1375,22 @@ function absoluteMediaCoversParent(node: IRNode, parentNode: IRNode | undefined,
     if (pos !== "absolute" && pos !== "fixed") return false;
     if (pos === "absolute" && !/^(relative|absolute|fixed|sticky)$/.test(pcs.position || "")) return false;
     const sideVals = [cs.top, cs.right, cs.bottom, cs.left];
-    if (sideVals.some((v) => v == null || v === "" || v === "auto" || Math.abs(pf(v)) > 1)) return false;
-    if (pf(cs.marginTop) !== 0 || pf(cs.marginRight) !== 0 || pf(cs.marginBottom) !== 0 || pf(cs.marginLeft) !== 0) return false;
+    if (sideVals.some((v) => v == null || v === "" || v === "auto")) return false;
+    // Two ways an absolute media element covers its containing block: the plain `inset:0` fill
+    // (zero insets, zero margins), or the legacy negative-inset cover idiom — Webflow's background
+    // video ships `inset:-100%; margin:auto; width:100%; height:100%; object-fit:cover`, whose USED
+    // values bake as inset:-W/-H + margin:+W/+H. Those frozen constants cancel by construction at
+    // ANY containing-block size (x = cb.left + margin-left + left, and margin-left + left == 0 —
+    // proven by the box-equality checks below at every painted width), so with `w-full h-full`
+    // emitted the box keeps covering between the sampled widths instead of freezing at one band's
+    // px (the remento "Our story" video rendering 576px wide inside a 656px card at 1440). The
+    // relaxed branch is scoped to object-fit cover/contain — the idiom's own safety: the media
+    // re-crops to the box, so no aspect distortion is possible.
+    const coverFit = /cover|contain/.test(cs.objectFit || "");
+    if (!coverFit) {
+      if (sideVals.some((v) => Math.abs(pf(v)) > 1)) return false;
+      if (pf(cs.marginTop) !== 0 || pf(cs.marginRight) !== 0 || pf(cs.marginBottom) !== 0 || pf(cs.marginLeft) !== 0) return false;
+    }
     const cbX = pos === "fixed" ? 0 : pb.x + pf(pcs.borderLeftWidth);
     const cbY = pos === "fixed" ? 0 : pb.y + pf(pcs.borderTopWidth);
     const cbW = pos === "fixed" ? vp : pb.width - pf(pcs.borderLeftWidth) - pf(pcs.borderRightWidth);
@@ -3172,24 +3186,12 @@ function nowrapWrapVulnerable(node: IRNode, parentNode: IRNode | undefined, view
   return painted >= 1;
 }
 
-/** Issue #30 — an OUT-OF-FLOW (absolute/fixed) single-line text leaf whose width is materialized as a
- *  fixed px. Such a box is typically shrink-to-fit (a badge, tooltip, or label), captured at its exact
- *  max-content width, so it has zero slack: the emitter's sub-pixel quantization (`snapLen` rounds to
- *  0.1px, `snapBase` snaps near scale steps) can land it fractionally NARROWER than the text, which then
- *  wraps onto a second line. With the height also fixed and no clip, that second line paints outside the
- *  box and a word appears to vanish. `nowrapWrapVulnerable` can't see these boxes: it relies on the
- *  sizing probe, which only runs for in-flow leaves.
- *
- *  `white-space:nowrap` is a no-op wherever the text already fits (it was one line in the capture), and
- *  where quantization shaved the width it turns a wrap into an invisible sub-pixel overflow. Guards, at
- *  every painted viewport:
- *   • absolute/fixed position (out of flow — it cannot shove siblings when it overflows by a hair);
- *   • text leaf (direct text; element children only if REPLACED, e.g. an icon), not `pre*` whitespace;
- *   • single line: content height fits one line box (line-height, or ~1.2×font-size for `normal`),
- *     so a genuinely wrapping multi-line label is never forced onto one line;
- *   • the text has a break opportunity (a single token can't wrap, so nowrap would be noise).
- *  Only applied when the width plan is a baked `fixed` px — a fluid/percentage width may legitimately
- *  narrow between captured viewports, where the source would wrap. */
+/** Issue #30 fallback. Since the walker probes positioned text too (PR #75), a shrink-to-fit
+ *  absolute/fixed label normally gets an auto width and can't wrap. Captures made before that
+ *  change (reused via `--from`/reuseSource) still bake its exact max-content width, which 0.1px
+ *  rounding can shave below the text width and wrap the last word. For those: an absolute/fixed
+ *  text leaf that is single-line at every painted viewport, has a break opportunity, and still
+ *  gets a fixed px width is emitted with `white-space:nowrap` (a no-op wherever the text fits). */
 function nowrapOutOfFlowTextLeaf(node: IRNode, viewports: number[]): boolean {
   if (REPLACED.has(node.tag) || node.tag === "canvas" || node.tag.includes("-")) return false;
   if (node.children.some((c) => !isTextChild(c) && !REPLACED.has(c.tag))) return false;

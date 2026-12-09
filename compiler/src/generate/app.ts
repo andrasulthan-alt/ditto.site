@@ -8,6 +8,8 @@ import { generateInteractionCss } from "./interactionCss.js";
 import { buildRuntimeSpecs, wiresJsx, dittoWireImportPath, DITTO_WIRE_TSX, accordionJsx, accordionImportPath, ACCORDION_TSX, type AccordionRuntimeSpec, type RuntimeSpec } from "./interactive.js";
 import { buildMotionSpec, motionWireJsx, dittoMotionImportPath, motionHasContent, DITTO_MOTION_TSX, type MotionSpec } from "./motion.js";
 import { buildLottieSpec, lottieWireJsx, dittoLottieImportPath, lottieHasContent, DITTO_LOTTIE_TSX, type LottieSpec as LottieRuntimeSpec } from "./lottie.js";
+import { buildHoverSpec, hoverWireJsx, dittoHoverImportPath, hoverHasContent, DITTO_HOVER_TSX, type HoverSpec as HoverRuntimeSpec } from "./hover.js";
+import { buildVideoSpec, videoWireJsx, dittoVideoImportPath, videoHasContent, DITTO_VIDEO_TSX, type VideoSpec as VideoRuntimeSpec } from "./video.js";
 import { buildMenuSpecs, menusJsx, dropdownMenuImportPath, DROPDOWN_MENU_TSX, type RTMenu } from "./menu.js";
 import type { AssetGraph } from "../infer/assets.js";
 import type { FontGraph } from "../infer/fonts.js";
@@ -288,9 +290,13 @@ function jsxText(raw: string): string {
  *  markup carries content — not the source file's frozen formatting. Leading/trailing single
  *  spaces are KEPT (JSX-significant for inline flow); the boundary is preserved so `word <b>x</b>`
  *  keeps its space. A run that is entirely whitespace collapses to a single space. The text gate
- *  compares whitespace-normalized (gates.ts:normText), so this stays faithful. */
+ *  compares whitespace-normalized (gates.ts:normText), so this stays faithful.
+ *  ONLY document white space ([ \t\n\r\f], the class CSS actually collapses) — never JS `\s`,
+ *  which also eats U+00A0. A non-breaking space is CONTENT, not formatting: it is what pins a
+ *  label's min-content to its full width so a flex row can't squeeze-wrap it (remento's
+ *  "YOUR PURCHASE INCLUDES" divider label wrapped to three lines once its nbsp collapsed). */
 function collapseWs(raw: string): string {
-  const collapsed = raw.replace(/\s+/g, " ");
+  const collapsed = raw.replace(/[ \t\n\r\f]+/g, " ");
   return collapsed;
 }
 
@@ -1845,8 +1851,10 @@ const NORMALIZED_TEXT_CONTENT_FIELDS = new Set([
   "badge", "label", "price", "readTime", "stat", "title", "tooltip",
 ]);
 
+// Same document-white-space class as collapseWs (never JS `\s`): a content field's U+00A0 is
+// content — it survives into content.ts so an extracted label renders with its nbsp intact.
 function normalizeTextContent(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
+  return value.replace(/[ \t\n\r\f]+/g, " ").replace(/^ +| +$/g, "");
 }
 
 function normalizeContentBody(body: string, fields: FieldType[]): string {
@@ -2253,7 +2261,7 @@ export function sectionFiles(sreg: SectionRegistry | undefined, reg: ComponentRe
   return { files, contentDecls };
 }
 
-export function generatePageTsx(ir: IR, assetMap: Map<string, string>, sourceUrl: string, ctx?: RenderCtx, wires?: RuntimeSpec[], motionSpec?: MotionSpec, menus?: RTMenu[], accordions?: AccordionRuntimeSpec[], lottieSpec?: LottieRuntimeSpec): string {
+export function generatePageTsx(ir: IR, assetMap: Map<string, string>, sourceUrl: string, ctx?: RenderCtx, wires?: RuntimeSpec[], motionSpec?: MotionSpec, menus?: RTMenu[], accordions?: AccordionRuntimeSpec[], lottieSpec?: LottieRuntimeSpec, hoverSpec?: HoverRuntimeSpec, videoSpec?: VideoRuntimeSpec): string {
   // page renders the body's children; the <body> element itself (c0) is rendered
   // by layout so cid alignment is preserved.
   const hasWires = !!wires && wires.length > 0;
@@ -2261,11 +2269,15 @@ export function generatePageTsx(ir: IR, assetMap: Map<string, string>, sourceUrl
   const hasLottie = !!lottieSpec && lottieHasContent(lottieSpec);
   const hasMenus = !!menus && menus.length > 0;
   const hasAccordions = !!accordions && accordions.length > 0;
+  const hasHover = !!hoverSpec && hoverHasContent(hoverSpec);
+  const hasVideo = !!videoSpec && videoHasContent(videoSpec);
   const wiresBlock = hasWires ? "\n" + wiresJsx(wires!, 3) : "";
   const motionBlock = hasMotion ? "\n" + motionWireJsx(motionSpec!, 3) : "";
   const lottieBlock = hasLottie ? "\n" + lottieWireJsx(lottieSpec!, 3) : "";
   const menusBlock = hasMenus ? "\n" + menusJsx(menus!, 3) : "";
   const accordionBlock = hasAccordions ? "\n" + accordionJsx(accordions!, 3) : "";
+  const hoverBlock = hasHover ? "\n" + hoverWireJsx(hoverSpec!, 3) : "";
+  const videoBlock = hasVideo ? "\n" + videoWireJsx(videoSpec!, 3) : "";
   // Render the body first so component extraction populates the registry, then import
   // each extracted component from its own `components/Name` module (written by
   // generateApp) and its data from the editable ./content module (Stage 6).
@@ -2282,6 +2294,8 @@ export function generatePageTsx(ir: IR, assetMap: Map<string, string>, sourceUrl
     hasAccordions ? `import Accordion from "${accordionImportPath(0)}";` : "",
     hasMotion ? `import DittoMotion from "${dittoMotionImportPath(0)}";` : "",
     hasLottie ? `import DittoLottie from "${dittoLottieImportPath(0)}";` : "",
+    hasHover ? `import DittoHover from "${dittoHoverImportPath(0)}";` : "",
+    hasVideo ? `import DittoVideo from "${dittoVideoImportPath(0)}";` : "",
     hasMenus ? `import DropdownMenu from "${dropdownMenuImportPath(0)}";` : "",
     /\bcn\(/.test(body) ? cnImportLine(1) : "", // page.tsx lives at src/app
     ...compImports,
@@ -2290,7 +2304,7 @@ export function generatePageTsx(ir: IR, assetMap: Map<string, string>, sourceUrl
   return `${importBlock}export default function Page() {
   return (
     <>
-${body}${wiresBlock}${accordionBlock}${motionBlock}${lottieBlock}${menusBlock}
+${body}${wiresBlock}${accordionBlock}${motionBlock}${lottieBlock}${hoverBlock}${videoBlock}${menusBlock}
     </>
   );
 }
@@ -2718,6 +2732,8 @@ export function generateApp(input: GenerateInput, tokensCss: string): { pageTsx:
   const wires = runtimeSpecs.filter((s) => s.kind !== "accordion");
   const motionSpec = buildMotionSpec(ir, input.motion, undefined, accordions.flatMap((a) => a.items.map((i) => i.region)));
   const lottieSpec = buildLottieSpec(ir, input.motion, assetGraph);
+  const hoverSpec = buildHoverSpec(ir, input.interaction);
+  const videoSpec = buildVideoSpec(ir, input.interaction);
   const components = input.components ? buildComponentRegistry(ir, input.primitives, input.recipeReport) : undefined;
   const linkRewrite = sameOriginRelativeLinkRewrite(sourceUrl);
   const menus = buildMenuSpecs(ir, input.interaction?.menus, assetMap, sourceUrl, linkRewrite);
@@ -2742,7 +2758,7 @@ export function generateApp(input: GenerateInput, tokensCss: string): { pageTsx:
   const sectionPlan = humanize ? planSections(ir, input.recipeReport) : undefined;
   const sections: SectionRegistry | undefined = sectionPlan && sectionPlan.roots.size > 0 ? { plan: sectionPlan, modules: new Map(), order: [] } : undefined;
   const svgs: SvgRegistry | undefined = humanize ? { byKey: new Map(), defs: new Map(), order: [], nameCount: new Map() } : undefined;
-  const pageTsx = generatePageTsx(ir, assetMap, sourceUrl, { primitives: input.primitives, components, linkRewrite, classOf, styleOf, sections, svgs }, wires, motionSpec, menus, accordions, lottieSpec);
+  const pageTsx = generatePageTsx(ir, assetMap, sourceUrl, { primitives: input.primitives, components, linkRewrite, classOf, styleOf, sections, svgs }, wires, motionSpec, menus, accordions, lottieSpec, hoverSpec, videoSpec);
   // Tailwind mode: utilities live in the JSX; ditto.css carries only pseudo-elements +
   // keyframes + interaction CSS (keyed by [data-cid], since nodes have no c<id> class).
   // Tailwind mode folds hover/focus into the className as `hover:`/`focus:` variant utilities
@@ -2854,6 +2870,8 @@ export function generateApp(input: GenerateInput, tokensCss: string): { pageTsx:
   if (accordions.length) writeText(join(rootDir, "ditto", "Accordion.tsx"), ACCORDION_TSX);
   if (motionHasContent(motionSpec)) writeText(join(rootDir, "ditto", "DittoMotion.tsx"), DITTO_MOTION_TSX);
   if (lottieHasContent(lottieSpec)) writeText(join(rootDir, "ditto", "DittoLottie.tsx"), DITTO_LOTTIE_TSX);
+  if (hoverHasContent(hoverSpec)) writeText(join(rootDir, "ditto", "DittoHover.tsx"), DITTO_HOVER_TSX);
+  if (videoHasContent(videoSpec)) writeText(join(rootDir, "ditto", "DittoVideo.tsx"), DITTO_VIDEO_TSX);
   if (menus.length) writeText(join(rootDir, "ditto", "DropdownMenu.tsx"), DROPDOWN_MENU_TSX);
   const routeSummary = routeSummaryFromIr(ir, "/", "/", sourceUrl);
   if (framework === "next") {
@@ -2908,9 +2926,12 @@ export const PACKAGE_JSON = `{
     "start": "next start"
   },
   "dependencies": {
-    "next": "15.5.19",
+    "next": "15.5.29",
     "react": "19.2.7",
     "react-dom": "19.2.7"
+  },
+  "overrides": {
+    "postcss": "^8.5.33"
   },
   "devDependencies": {
     "typescript": "5.7.3",
@@ -2932,9 +2953,12 @@ export const PACKAGE_JSON_TW = `{
     "start": "next start"
   },
   "dependencies": {
-    "next": "15.5.19",
+    "next": "15.5.29",
     "react": "19.2.7",
     "react-dom": "19.2.7"
+  },
+  "overrides": {
+    "postcss": "^8.5.33"
   },
   "devDependencies": {
     "typescript": "5.7.3",
